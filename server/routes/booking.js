@@ -2,24 +2,63 @@ const express = require('express');
 
 const router = express.Router();
 
-const { protect, admin } = require('../middleware/auth');
+const {
+    protect,
+    admin
+} = require('../middleware/auth');
 
 const {
     bookEvent,
     sendBookingOTP,
     getMyBookings,
     confirmBooking,
-    cancelBooking
+    cancelBooking,
+    getAllBookings
 } = require('../controllers/bookingController');
 
-router.post('/', protect, bookEvent);
 
-router.post('/send-otp', protect, sendBookingOTP);
+// CREATE BOOKING
+router.post(
+    '/',
+    protect,
+    bookEvent
+);
 
-router.get('/my', protect, getMyBookings);
+// SEND OTP
+router.post(
+    '/send-otp',
+    protect,
+    sendBookingOTP
+);
 
-router.put('/:id/confirm', protect, admin, confirmBooking);
+// GET LOGGED-IN USER BOOKINGS
+router.get(
+    '/my',
+    protect,
+    getMyBookings
+);
 
-router.delete('/:id', protect, cancelBooking);
+// GET ALL BOOKINGS (ADMIN)
+router.get(
+    '/',
+    protect,
+    admin,
+    getAllBookings
+);
+
+
+router.put(
+    '/:id/confirm',
+    protect,
+    admin,
+    confirmBooking
+);
+
+// CANCEL BOOKING
+router.delete(
+    '/:id',
+    protect,
+    cancelBooking
+);
 
 module.exports = router;

@@ -27,8 +27,8 @@ const bookingSchema = new mongoose.Schema({
 
     paymentStatus: {
         type: String,
-        enum: ['pending', 'paid', 'failed'],
-        default: 'pending'
+        enum: ['not_paid', 'paid', 'failed'],
+        default: 'not_paid'
     }
 
 }, {

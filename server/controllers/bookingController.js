@@ -15,7 +15,7 @@ const generateOtp = () => {
 
 };
 
-// Send Booking OTP
+// SEND BOOKING OTP
 exports.sendBookingOTP = async (req, res) => {
 
     try {
@@ -29,7 +29,7 @@ exports.sendBookingOTP = async (req, res) => {
 
         await OTP.create({
             email: req.user.email,
-            otp: otp,
+            otp,
             action: 'event_booking'
         });
 
@@ -40,10 +40,12 @@ exports.sendBookingOTP = async (req, res) => {
         );
 
         res.json({
-            message: 'OTP sent to email'
+            message: 'OTP sent successfully'
         });
 
     } catch (error) {
+
+        console.log(error);
 
         res.status(500).json({
             error: error.message
@@ -53,12 +55,14 @@ exports.sendBookingOTP = async (req, res) => {
 
 };
 
-
+// CREATE BOOKING
 exports.bookEvent = async (req, res) => {
 
     const { eventId, otp } = req.body;
 
     try {
+
+        // CHECK OTP
 
         const otpRecord = await OTP.findOne({
             email: req.user.email,
@@ -74,6 +78,8 @@ exports.bookEvent = async (req, res) => {
 
         }
 
+        // FIND EVENT
+
         const event = await Event.findById(eventId);
 
         if (!event) {
@@ -84,13 +90,17 @@ exports.bookEvent = async (req, res) => {
 
         }
 
-        if (event.totalSeats <= 0) {
+        // CHECK SEATS
+
+        if (event.availableSeats <= 0) {
 
             return res.status(400).json({
                 error: 'No seats available'
             });
 
         }
+
+        // CHECK DUPLICATE BOOKING
 
         const existingBooking = await Booking.findOne({
             userId: req.user._id,
@@ -100,23 +110,28 @@ exports.bookEvent = async (req, res) => {
         if (existingBooking) {
 
             return res.status(400).json({
-                error: 'You have already booked this event'
+                error: 'You already booked this event'
             });
 
         }
 
+        // CREATE BOOKING
+
         const booking = await Booking.create({
 
             userId: req.user._id,
+
             eventId,
 
             status: 'pending',
 
-            paymentStatus: 'non_paid',
+            paymentStatus: 'not_paid',
 
             amount: event.ticketPrice
 
         });
+
+        // DELETE USED OTP
 
         await OTP.deleteMany({
             email: req.user.email,
@@ -130,6 +145,8 @@ exports.bookEvent = async (req, res) => {
 
     } catch (error) {
 
+        console.log(error);
+
         res.status(500).json({
             error: error.message
         });
@@ -138,14 +155,17 @@ exports.bookEvent = async (req, res) => {
 
 };
 
-// Confirm Booking
+// CONFIRM BOOKING
 exports.confirmBooking = async (req, res) => {
 
     try {
 
-        const paymentStatus = req.body.paymentStatus;
+        const { paymentStatus } = req.body;
 
-        if (!['paid', 'non_paid'].includes(paymentStatus)) {
+        if (
+            !['paid', 'not_paid']
+                .includes(paymentStatus)
+        ) {
 
             return res.status(400).json({
                 error: 'Invalid payment status'
@@ -153,8 +173,9 @@ exports.confirmBooking = async (req, res) => {
 
         }
 
-        const booking = await Booking.findById(req.params.id)
-            .populate('eventId');
+        const booking = await Booking.findById(
+            req.params.id
+        ).populate('eventId');
 
         if (!booking) {
 
@@ -167,7 +188,7 @@ exports.confirmBooking = async (req, res) => {
         if (booking.status === 'confirmed') {
 
             return res.status(400).json({
-                error: 'Booking is already confirmed'
+                error: 'Booking already confirmed'
             });
 
         }
@@ -176,7 +197,17 @@ exports.confirmBooking = async (req, res) => {
             booking.eventId._id
         );
 
-        if (event.totalSeats <= 0) {
+        if (!event) {
+
+            return res.status(404).json({
+                error: 'Event not found'
+            });
+
+        }
+
+        // CHECK SEATS
+
+        if (event.availableSeats <= 0) {
 
             return res.status(400).json({
                 error: 'No seats available'
@@ -184,31 +215,38 @@ exports.confirmBooking = async (req, res) => {
 
         }
 
+        // UPDATE BOOKING
+
         booking.status = 'confirmed';
 
-        if (paymentStatus) {
-
-            booking.paymentStatus = paymentStatus;
-
-        }
+        booking.paymentStatus = paymentStatus;
 
         await booking.save();
 
-        event.totalSeats -= 1;
+        // REDUCE AVAILABLE SEATS
+
+        event.availableSeats -= 1;
 
         await event.save();
 
-        await sendBookingEmail(
-            req.user.email,
-            req.user.name,
-            event.title
-        );
+        // SEND EMAIL
+
+     const populatedBooking =
+     await Booking.findById(booking._id).populate('userId');
+
+    await sendBookingEmail(
+    populatedBooking.userId.email,
+    populatedBooking.userId.name,
+    event.title
+     );
 
         res.json({
-            message: 'Booking confirmed'
+            message: 'Booking confirmed successfully'
         });
 
     } catch (error) {
+
+        console.log(error);
 
         res.status(500).json({
             error: error.message
@@ -218,7 +256,7 @@ exports.confirmBooking = async (req, res) => {
 
 };
 
-// Cancel Booking
+// CANCEL BOOKING
 exports.cancelBooking = async (req, res) => {
 
     try {
@@ -235,6 +273,8 @@ exports.cancelBooking = async (req, res) => {
 
         }
 
+        // CHECK AUTHORIZATION
+
         if (
             booking.userId.toString() !==
             req.user._id.toString()
@@ -246,25 +286,33 @@ exports.cancelBooking = async (req, res) => {
 
         }
 
+        // RETURN SEAT IF CONFIRMED
+
         if (booking.status === 'confirmed') {
 
             const event = await Event.findById(
                 booking.eventId._id
             );
 
-            event.totalSeats += 1;
+            if (event) {
 
-            await event.save();
+                event.availableSeats += 1;
+
+                await event.save();
+
+            }
 
         }
 
         await booking.deleteOne();
 
         res.json({
-            message: 'Booking cancelled'
+            message: 'Booking cancelled successfully'
         });
 
     } catch (error) {
+
+        console.log(error);
 
         res.status(500).json({
             error: error.message
@@ -273,6 +321,8 @@ exports.cancelBooking = async (req, res) => {
     }
 
 };
+
+// GET MY BOOKINGS
 exports.getMyBookings = async (req, res) => {
 
     try {
@@ -285,6 +335,8 @@ exports.getMyBookings = async (req, res) => {
 
     } catch (error) {
 
+        console.log(error);
+
         res.status(500).json({
             error: error.message
         });
@@ -292,3 +344,23 @@ exports.getMyBookings = async (req, res) => {
     }
 
 };
+exports.getAllBookings = async (req, res) => {
+
+    try {
+
+        const bookings = await Booking.find()
+            .populate('userId', 'name email')
+            .populate('eventId');
+
+        res.json(bookings);
+
+    } catch (error) {
+
+        res.status(500).json({
+            error: error.message
+        });
+
+    }
+
+};
+
